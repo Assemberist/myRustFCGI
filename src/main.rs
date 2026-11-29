@@ -1,63 +1,22 @@
-use std::os::unix::fs::PermissionsExt;
-use std::{io::Write, net::TcpListener};
+use std::io::Error; 
+use std::net::TcpListener;
+//use std::os::unix::net::UnixListener;
 
-mod fcgi;
+fn main() -> Result<(), Error> {
+    /*
+    fcgi::MAX_CONN.set(1);
+    fcgi::MAX_REQ.set(1);
+    fcgi::MPX_REQ.set(false);
+    fcgi::RESPONDER_HANDLER.set(|_: fcgi::Request| { });
+    fcgi::AUTHENTICATOR_HANDLER.set(|_: fcgi::Request| { });
+    fcgi::FILTER_HANDLER.set(|_: fcgi::Request| { });
+    }*/
 
-use fcgi::variables::get_allowed_ips;
-use fcgi::FcgiRequest;
-use fcgi::client::{FcgiListener, FcgiClient};
+    let listener = TcpListener::bind("127.0.0.1:8000")?;
+    //let listener = UnixListener::bind("/tmp/fcgi");
 
-use crate::fcgi::client::FcgiRecord;
-use crate::fcgi::{FcgiHeader, FcgiHeaderType};
+    fcgi::run(listener);
 
-fn main() -> std::io::Result<()> {
-    let allowed_ips = get_allowed_ips();
-
-
-    let listener = TcpListener::bind("127.0.0.1:9000")?;
-    let mut socket = listener.accept_fcgi(allowed_ips)?;
-
-
-    for _ in 1..4 {
-        let mut record = FcgiRecord::void();
-
-        record = socket.read_fcgi()?;
-        let header = record.header();
-
-        let header_id = header.get_request_id();
-        let header_type = header.get_type();
-        let header_length = header.get_content_length();
-        
-        if let Ok(data) = String::from_utf8(record.data()) {
-            println!("id: {header_id}");
-            println!("type: {header_type:?}");
-            println!("len: {header_length}");
-            println!("data: {data}\n\n\n");
-        }
-    }
-
-        let mut record = socket.read_fcgi()?;
-        let header = record.header();
-
-        let header_id = header.get_request_id();
-        let header_type = header.get_type();
-        let header_length = header.get_content_length();
-        let data = record.data_ref();
-
-        println!("id: {header_id}");
-        println!("type: {header_type:?}");
-        println!("len: {header_length}");
-        println!("data: {data:?}\n\n\n");
-
-                // Fcgi write = socket write
-        let data = Vec::from("Content-Type: text/html; charset=utf-8\r\n\r\n<html>sos received</html>");
-        let request = FcgiHeader::create(FcgiHeaderType::FcgiStdout, header_id, data.len() as u16, 0);
-        socket.write(&request[..]);
-        socket.write(&data[..]);
-        
-        let request = FcgiHeader::create(FcgiHeaderType::FcgiEndRequest, header_id, 0 as u16, 0);
-
-        //socket.write(&request[..]); 
-
+    println!("Hello, world!");
     Ok(())
 }

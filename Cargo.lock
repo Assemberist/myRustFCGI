@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "fcgi"
+version = "0.1.0"
+
+[[package]]
 name = "myRustFCGI"
 version = "0.1.0"
+dependencies = [
+ "fcgi",
+]
