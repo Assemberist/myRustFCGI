@@ -79,7 +79,6 @@ impl Header {
 	}
     pub fn set_padding_length(&mut self, pad: u8) { self.data[6] = pad; }
 }
-
 pub struct Record {
     pub header: Header,
     pub data: Vec<u8>
@@ -94,4 +93,50 @@ impl Record {
             data: Vec::new()
         }
     }
+}
+
+
+pub struct KeyValueList(pub Vec<u8>);
+
+impl KeyValueList {
+    pub fn iter(&self) -> KeyValueIter<'_> {
+        KeyValueIter {
+            pos: 0,
+            data: &self.0,
+        }
+    }
+}
+
+pub struct KeyValueIter<'a> {
+    pos: usize,
+    data: &'a [u8],
+}
+
+impl<'a> Iterator for KeyValueIter<'a> {
+    type Item = (&'a [u8], &'a [u8]);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.pos < self.data.len() {
+            let key_len = self.data[self.pos] as usize;
+            let val_len = self.data[self.pos + 1] as usize;
+            self.pos = self.pos + 2;
+
+            let key = &self.data[self.pos..self.pos + key_len];
+            self.pos = self.pos + key_len;
+
+            let value = &self.data[self.pos..self.pos + val_len];
+            self.pos = self.pos + val_len;
+
+            Some((key, value))
+        }
+        else { None }
+    }
+}
+
+pub struct Request {
+    pub id: u16,
+    pub role: crate::ApplicationRole,
+    pub parameters: KeyValueList,
+    pub stdin: Vec<Vec<u8>>,
+    pub data: Vec<Vec<u8>>,
 }

@@ -3,7 +3,7 @@ use std::os::unix::net::UnixStream;
 use std::result::Result;
 use std::io::{Read, Write, Error};
 
-use crate::records::{Record, Header};
+use crate::records::{Header, Record, RecordType};
 
 const HEADER_LENGTH: usize = 8;
 
@@ -31,6 +31,22 @@ pub trait Client where Self: Read + Write {
         };
 
         Ok(record)
+    }
+
+    fn wait_record(&mut self, record_type: RecordType) -> Option<Record> {
+        loop {
+            match self.read_fcgi_record() {
+                Ok(record) => {
+                    if record.header.get_type() == record_type {
+                        return Some(record)
+                    }
+                }
+
+                Err(_) => break
+            }
+        }
+
+        None
     }
 
     /*fn read_fcgi_record_part(&mut self) -> Result<Vec<u8>, Error> {
