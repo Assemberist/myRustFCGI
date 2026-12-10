@@ -23,12 +23,14 @@ use std::io::{Error, ErrorKind};
 
 impl Listener<TcpStream> for TcpListener {
     fn accept_fcgi(&self, allowed_ips: &Option<HashSet<Addr>> ) -> Result<TcpStream, std::io::Error> {
-        let (listener, addr) = (self as &TcpListener).accept()?;
+        let (socket, addr) = (self as &TcpListener).accept()?;
+
+        println!("{socket:?}");
 
         match allowed_ips {
-            None => Ok(listener),
+            None => Ok(socket),
             Some(allowed) => {
-                if allowed.contains(&Addr::Ip(addr.ip())) { Ok(listener) }
+                if allowed.contains(&Addr::Ip(addr.ip())) { Ok(socket) }
                 else { Err(Error::from(ErrorKind::ConnectionRefused)) }
             }
         }

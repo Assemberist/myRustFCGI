@@ -1,2 +1,4 @@
 /target
 standart.txt
+doc/*.png
+.vscode

@@ -1,5 +1,14 @@
 
 #[repr(u8)]
+#[derive(PartialEq)]
+pub enum ApplicationRole {
+    Responder,
+    Authenticator,
+    Filter,
+    UnknownRole
+}
+
+#[repr(u8)]
 #[derive(Debug, PartialEq)]
 pub enum RecordType {
     BeginRequest    = 1,
@@ -135,8 +144,8 @@ impl<'a> Iterator for KeyValueIter<'a> {
 
 pub struct Request {
     pub id: u16,
-    pub role: crate::ApplicationRole,
-    pub parameters: KeyValueList,
+    pub role: ApplicationRole,
+    pub parameters: Vec<Vec<u8>>,
     pub stdin: Vec<Vec<u8>>,
     pub data: Vec<Vec<u8>>,
 }

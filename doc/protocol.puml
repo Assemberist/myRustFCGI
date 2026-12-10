@@ -1,0 +1,31 @@
+SystemCalls --> GetValues: got GetValues
+GetValues --> Return: send GetValuesResult\nand close conn
+
+SystemCalls --> UnknownRecord: got unrecognised record
+UnknownRecord --> Return: send EndRequest\nand close conn
+
+
+@startuml
+
+[*] --> Begin: got Begin
+Begin --> Params: got Params
+Params --> Authenticator: Role is auntheticator
+Authenticator --> [*]
+Params --> Stdin
+Stdin --> Responder: role is responer
+Responder --> [*]
+Stdin --> Data
+Data --> Filter
+Filter --> [*]
+
+Begin: id\nrole
+Params: id\nrole\n<i>(Partial)</i> params
+Stdin: id\nrole\nparams\n<i>(Partial)</i> stdin
+Data: id\nrole\nparams\nstdin\n<i>(Partial)</i> data
+
+Authenticator: id\nrole\nparams
+Responder: id\nrole\nparams\nstdin
+Filter: id\nrole\nparams\nstdin\ndata
+
+
+@enduml

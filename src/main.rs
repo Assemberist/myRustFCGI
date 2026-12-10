@@ -12,7 +12,7 @@ fn main() -> Result<(), Error> {
     fcgi::FILTER_HANDLER.set(|_: fcgi::Request| { });
     }*/
 
-    let listener = TcpListener::bind("127.0.0.1:8000")?;
+    let listener = TcpListener::bind("127.0.0.1:9000")?;
     //let listener = UnixListener::bind("/tmp/fcgi");
 
     fcgi::run(listener);

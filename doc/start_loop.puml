@@ -1,0 +1,33 @@
+@startuml
+
+start
+group "Programm" {
+    :Set global config;
+    :create listener;
+    :fcgi::run(listener);
+}
+group "fcgi" {
+    :Get global config;
+    if (MAX_CONN) then (1)
+        if (MPX) then (enabled)
+            :single mode with mpx;
+        else (disabled)
+            while (accept connection)
+                :single mode;
+                :Create SM;
+                repeat :read record;
+                    :SM.update(record);
+                repeat while (SM state is finished\nand\nkeep connection disabled) is (No) not (Yes)
+            endwhile
+                -[hidden]->
+                detach
+        endif
+    
+    elseif (MPX) then (enabled)
+        :multy mode with mpx; <<#red>>
+    else (disabled)
+        :multy mode; <<#red>>
+    endif
+}
+
+@enduml
