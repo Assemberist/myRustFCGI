@@ -2,11 +2,14 @@ pub static MAX_CONN: OnceLock<usize> = OnceLock::new();
 pub static MAX_REQ: OnceLock<usize> = OnceLock::new();
 pub static MPX_REQ: OnceLock<bool> = OnceLock::new();
 
-pub static RESPONDER_HANDLER: OnceLock<fn(Request) -> Record> = OnceLock::new();
-pub static AUTHENTICATOR_HANDLER: OnceLock<fn(Request) -> Record> = OnceLock::new();
-pub static FILTER_HANDLER: OnceLock<fn(Request) -> Record> = OnceLock::new();
+pub static RESPONDER_HANDLER: OnceLock<fn(&mut dyn Write, Request)> = OnceLock::new();
+pub static AUTHENTICATOR_HANDLER: OnceLock<fn(&mut dyn Write, Request)> = OnceLock::new();
+pub static FILTER_HANDLER: OnceLock<fn(&mut dyn Write, Request)> = OnceLock::new();
 
-use std::{sync::OnceLock};
+use std::{
+    sync::OnceLock,
+    io::Write
+};
 
 mod client;
 use client::Client;
@@ -70,24 +73,7 @@ pub fn run<P: Client, L: Listener<P>> (listener: L) {
                                 let keep_conn = sm.get_keep_conn();
 
                                 let req = sm.complete();
-                                let out = RESPONDER_HANDLER.get().unwrap()(req);
-                                
-                                let stdout = "Content-type: text/html\r\n\r\n<html><p>sos requested. Fuck you, btw!</htlm>";
-                                let stdout_header = Header::create(RecordType::Stdout,
-                                                                           out.header.get_request_id(),
-                                                                           stdout.len() as u16,
-                                                                           0);
-
-                                let stdout_null = Header::create(RecordType::Stdout,
-                                                                         out.header.get_request_id(),
-                                                                         0,
-                                                                         0);
-
-                                socket.write(&stdout_header.data[..]);
-                                socket.write(stdout.as_bytes());
-                                socket.write(&stdout_null.data[..]);
-                                socket.write(&out.header.data[..]);
-                                socket.write(&out.data[..]);
+                                let out = RESPONDER_HANDLER.get().unwrap()(&mut socket, req);
                                 
                                 if !keep_conn { break; }
                             }
@@ -112,32 +98,44 @@ pub fn run<P: Client, L: Listener<P>> (listener: L) {
 
 
 
-pub fn default_responder(req: Request) -> Record {
-    // 4 bytes of app status
-    // 1 byte protocol status
-    Record {
-        header: Header::create(RecordType::EndRequest,
+pub fn default_responder(socket: &mut dyn Write, req: Request) {
+    let stdout = "Content-type: text/html\r\n\r\n<html><p>sos requested. Fuck you, btw!</htlm>";
+    let stdout_header = Header::create(RecordType::Stdout,
+                                                req.id,
+                                                stdout.len() as u16,
+                                                0);
+
+    let stdout_null = Header::create(RecordType::Stdout,
+                                                req.id,
+                                                0,
+                                                0);
+
+    let end = Header::create(RecordType::EndRequest,
                                req.id,
                                8,
-                               0),
-        data: Vec::from([0; 8])
-    }
+                               0);
+
+    socket.write(&stdout_header.data[..]);
+    socket.write(stdout.as_bytes());
+    socket.write(&stdout_null.data[..]);
+    socket.write(&end.data[..]);
+    socket.write(&[0; 8][..]);
 }
-pub fn default_authenticator(req: Request) -> Record {
+pub fn default_authenticator(socket: &mut dyn Write, req: Request) {
     Record {
         header: Header::create(RecordType::EndRequest,
                                req.id,
                                8,
                                0),
         data: Vec::from([0; 8])
-    }    
+    };
 }
-pub fn default_filter(req: Request) -> Record {
+pub fn default_filter(socket: &mut dyn Write, req: Request) {
     Record {
         header: Header::create(RecordType::EndRequest,
                                req.id,
                                8,
                                0),
         data: Vec::from([0; 8])
-    }    
+    };
 }
