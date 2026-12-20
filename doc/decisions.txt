@@ -1,0 +1,1 @@
+1. Abort request in single mode (w/o mpx) will close connection after response

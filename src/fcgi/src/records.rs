@@ -8,6 +8,13 @@ pub enum ApplicationRole {
     UnknownRole
 }
 
+pub enum ProtocolStatus {
+    FcgiRequestComplete,
+    FcgiCantMpxConn,
+    FcgiOverloaded,
+    FcgiUnknownRole
+}
+
 #[repr(u8)]
 #[derive(Debug, PartialEq)]
 pub enum RecordType {
@@ -71,7 +78,7 @@ impl Header {
             _ =>  RecordType::UnknownType
         }
     }
-    pub fn get_request_id(&self) -> u16         { u16::from_be_bytes([self.data[2], self.data[3]]) }
+    pub fn get_id(&self) -> u16         { u16::from_be_bytes([self.data[2], self.data[3]]) }
     pub fn get_content_length(&self) -> u16     { u16::from_be_bytes([self.data[4], self.data[5]]) }
     pub fn get_padding_length(&self) -> u8      { self.data[6] }
 
@@ -145,6 +152,7 @@ impl<'a> Iterator for KeyValueIter<'a> {
 pub struct Request {
     pub id: u16,
     pub role: ApplicationRole,
+    pub keep_conn: bool,
     pub parameters: Vec<Vec<u8>>,
     pub stdin: Vec<Vec<u8>>,
     pub data: Vec<Vec<u8>>,

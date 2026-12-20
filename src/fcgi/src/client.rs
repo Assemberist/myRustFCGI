@@ -1,81 +1,55 @@
-use std::net::TcpStream;
-use std::os::unix::net::UnixStream;
 use std::result::Result;
-use std::io::{Read, Write, Error};
+use std::io::{Write, Error};
 
-use crate::records::{Header, Record, RecordType};
+use crate::records::{Header, ProtocolStatus, RecordType};
+use crate::transport::Connection;
 
-const HEADER_LENGTH: usize = 8;
+pub struct FcgiClient {}
 
-pub trait Client where Self: Read + Write {
-    fn read_fcgi_record(&mut self) -> Result<Record, Error> {
-        let mut header = [0; HEADER_LENGTH];
+impl FcgiClient {
+    // id should be hide or processed on other level
+    pub fn fcgi_stdout(socket: &mut dyn Connection, id: u16, data: &[u8]) -> Result<(), Error> {
+        // Add while if data len > 2^16
+        let head = Header::create(RecordType::Stdout,
+                                          id,
+                                          data.len() as u16,
+                                          0);
 
-        self.read_exact(&mut header)?;
+        socket.write(&head.data[..])?;
+        socket.write(data)?;
 
-        
-        let content_length = u16::from_be_bytes([header[4], header[5]]) as usize; // see Header::get_content_length()
-        let mut data = vec![0; content_length];
-
-        self.read_exact(&mut data)?;
-
-        let pad_size = header[6] as usize;
-        if pad_size > 0 {
-            let mut pad = vec![0u8; pad_size];
-            let _ = self.read_exact(&mut pad);
-        }
-
-        let record = Record {
-            header: Header { data: header },
-            data: data
-        };
-
-        Ok(record)
+        Ok(())
     }
 
-    fn wait_record(&mut self, record_type: RecordType) -> Option<Record> {
-        loop {
-            match self.read_fcgi_record() {
-                Ok(record) => {
-                    if record.header.get_type() == record_type {
-                        return Some(record)
-                    }
-                }
+    pub fn fcgi_stderr(socket: &mut dyn Connection, id: u16, data: &[u8]) -> Result<(), Error> {
+        // Add while if data len > 2^16
+        let head = Header::create(RecordType::Stderr,
+                                          id,
+                                          data.len() as u16,
+                                          0);
 
-                Err(_) => break
-            }
-        }
+        socket.write(&head.data[..])?;
+        socket.write(data)?;
 
-        None
+        Ok(())
     }
 
-    /*fn read_fcgi_record_part(&mut self) -> Result<Vec<u8>, Error> {
-        let mut header = [0; HEADER_LENGTH];
+    pub fn fcgi_end_request(socket: &mut dyn Connection, id: u16, app_status: u32, proto_status: ProtocolStatus) -> Result<(), Error> {
+        let head = Header::create(RecordType::EndRequest,
+                                          id,
+                                          8,
+                                          0);
 
-        let header_len = self.read(&mut header)?;
+        let mut data: [u8; 8] = [0; 8];
+        let app_status_bytes = u32::to_be_bytes(app_status);
 
-        if header_len == HEADER_LENGTH {
-            let content_length = u16::from_be_bytes([header[4], header[5]]) as usize; // see Header::get_content_length()
-            let mut buffer = Vec::<u8>::with_capacity(content_length + 8);
-            buffer.copy_from_slice(&header);
-            
-            let data_len = self.read(&mut buffer[8..])?;
+        for i in 0..3 { data[i] = app_status_bytes[i]; }
+        data[4] = proto_status as u8;
 
-            if data_len == content_length {
-                let mut pad = vec![0u8; header[6] as usize];
-                self.read(&mut pad);
-            }
+        socket.write(&head.data[..])?;
+        socket.write(&data[..])?;
 
-            Ok(buffer)
-        }
-        else {
-            let (head, _) = header.split_at(header_len);
-            Ok(Vec::from(head))
-        }
-    }*/
+        Ok(())
+    }
 
-    //fn read_fcgi_record_continue(&self, part: PartialRequest) -> RequestReadResult;
 }
-
-impl Client for TcpStream { }
-impl Client for UnixStream { }

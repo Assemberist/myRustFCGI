@@ -1,9 +1,7 @@
-use crate::records::{
-    Record,
-    RecordType,
-    Request,
-    ApplicationRole
-};
+use crate::transport::Connection;
+use crate::records::{ApplicationRole, Record, RecordType, Request, Header, KeyValueList};
+
+use crate::{MAX_CONN, MAX_REQ, MPX_REQ};
 
 #[repr(u8)]
 #[derive(PartialEq, Clone)]
@@ -41,7 +39,6 @@ impl RequestConsumer {
     }
 
     pub fn get_id(&self) -> u16 { self.id }
-    pub fn get_keep_conn(&self) -> bool { self.keep_conn }
 
     pub fn is_finished(&self) -> bool { self.phase == Phase::Finished || self.is_aborted() }
     pub fn is_aborted(&self) -> bool { self.phase == Phase::Abort }
@@ -51,6 +48,13 @@ impl RequestConsumer {
         if rec.header.get_type() == RecordType::AbortRequest {
             self.phase = self.handle_abort(rec);
             return;
+        }
+
+        // Drop records for other requests
+        if self.phase != Phase::Init {
+            if self.id != rec.header.get_id() {
+                return;
+            }
         }
 
         let handler =
@@ -76,7 +80,7 @@ impl RequestConsumer {
                     }
 
                     self.keep_conn = keep_conn;
-                    self.id = rec.header.get_request_id();
+                    self.id = rec.header.get_id();
                     self.role = role;
 
                     Phase::Params
@@ -155,6 +159,7 @@ impl RequestConsumer {
         Request {
             id: self.id,
             role: self.role,
+            keep_conn: self.keep_conn,
             parameters: self.params,
             stdin: self.stdin,
             data: self.data
@@ -182,90 +187,25 @@ fn parse_begin_data(data: Vec<u8>) -> Option<(ApplicationRole, bool)> {
     Some((role, conn_flag))
 }
 
+pub struct SystemRequest;
 
-
-
-
-
-/*fn read_requests<P: Client>(socket: &mut P) {
-    while let Ok(record) = socket.read_fcgi_record() {
-        match record.header.get_type() {
-            RecordType::GetValues => {
-                let reply = handle_get_values(record);
-                auto_reply(socket, reply);
-                return;
-            },
-            
-            RecordType::UnknownType => {
-                let reply = handle_unknown_request(record);
-                auto_reply(socket, reply);
-                return;
-            }
-
-            RecordType::AbortRequest => {
-                ()
-            }
-
-            RecordType::BeginRequest => {
-                if let Some(BeginRecordBody(role, keep_conn)) = parse_begin_data(&record) {
-                    match role {
-                        ApplicationRole::Responder => {
-                            if let Some(req) = read_input_as_responder(socket, record){
-                                RESPONDER_HANDLER.get().unwrap()(req);
-                            }
-                        },
-
-                        ApplicationRole::Authenticator => (),
-
-                        ApplicationRole::Filter => (),
-
-                        ApplicationRole::UnknownRole => ()
-                    };
-                }
-                else { return }
-            }
-
-            _ => continue
-        };
-    }
-    //let mut req ;
-}
-
-fn read_input_as_responder<P: Client>(socket: &mut P, rec: Record) -> Option<Request> {
-    let params = 
-        loop {
-            match socket.wait_record(RecordType::Params) {
-                Some(val) => {
-                    if val.header.get_request_id() != rec.header.get_request_id() { continue; }
-                    else { break val; }
-                },
-                None => return None
-            }
-        };
-
-    let mut stdin: Vec<Vec<u8>> = vec![];
-
-    loop {
-        match socket.wait_record(RecordType::Stdin) {
-            Some(val) => {
-                if val.header.get_request_id() != rec.header.get_request_id() { continue; }
-                if val.data.len() > 0 { stdin.push(val.data); }
-                else { break; }
-            },
-            None => return None
-        };
+impl SystemRequest {
+    pub fn autoreply(socket: &mut dyn Connection, rec: Record) {
+        match rec.header.get_type() {
+            RecordType::GetValues => handle_get_values(socket, rec),
+            RecordType::UnknownType => handle_unknown_request(socket, rec),
+            // Other requests are not system
+            _ => ()
+        }
     }
 
-    Some(Request {
-        id: rec.header.get_request_id(),
-        role: ApplicationRole::Responder,
-        parameters: KeyValueList(params.data),
-        stdin: stdin,
-        data: vec![]
-    })
+    // record is Begin
+    pub fn request_limit_reached(socket: &mut dyn Connection, rec: Record) {
+        
+    }
 }
 
-fn handle_get_values(rec: Record) -> Record {
+fn handle_get_values(socket: &mut dyn Connection, rec: Record) {
     let mut reply = vec![];
 
     let list = KeyValueList(rec.data);
@@ -282,7 +222,7 @@ fn handle_get_values(rec: Record) -> Record {
     for (var, _) in list.iter() {
         match var {
             b"FCGI_MAX_CONNS" => { add_key_value(&mut reply, var, *MAX_CONN.get().unwrap()) }
-            b"FCGI_MAX_REQS" =>  { add_key_value(&mut reply, var, *MAX_CONN.get().unwrap()) }
+            b"FCGI_MAX_REQS" =>  { add_key_value(&mut reply, var, *MAX_REQ.get().unwrap()) }
             b"FCGI_MPXS_CONNS" =>  {
                 add_key_value(&mut reply,
                               var,
@@ -296,45 +236,17 @@ fn handle_get_values(rec: Record) -> Record {
     }
 
     let header = Header::create(RecordType::GetValuesResult,
-                                        rec.header.get_request_id(),
+                                        rec.header.get_id(),
                                         reply.len() as u16,
                                         0);
-
-    Record {
-        header: header,
-        data: reply
-    }
 }
 
-fn handle_unknown_request(rec: Record) -> Record {
+fn handle_unknown_request(socket: &mut dyn Connection, rec: Record) {
     let header = Header::create(RecordType::UnknownType,
-                                        rec.header.get_request_id(),
+                                        rec.header.get_id(),
                                         8,
                                         0);
 
     let mut reply = [0; 8];
     reply[0] = rec.data[1];
-
-    Record {
-        header: header,
-        data: Vec::from(reply)
-    }
 }
-
-fn auto_reply<P: Client>(socket: &mut P, rec: Record) {
-    let _ = socket.write(&rec.header.data[..]);
-    let _ = socket.write(&rec.data[..]);
-}
-
-/*fn read_requests_mpx<P: Client>(socket: &mut P){
-    let mut requests: HashMap<u16, Request> = HashMap::new();
-
-    loop {
-        match socket.read_fcgi_record() {
-            Ok(record) => (),
-            // Add logging
-            Err(_err) => (),
-        }
-    }
-}*/
-*/
